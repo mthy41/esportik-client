@@ -23,7 +23,10 @@
 </svelte:head>
 
 <header>
-	<div class="container"><span class="logo" aria-hidden="true">E</span> Esportik</div>
+	<div class="container">
+		<span><span class="logo" aria-hidden="true">E</span> Esportik</span>
+		<a href="/cadastro">Criar conta</a>
+	</div>
 </header>
 
 <main class="container">
@@ -79,6 +82,18 @@
 		padding: 16px 0;
 		font-weight: 800;
 		text-transform: uppercase;
+	}
+
+	header .container {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	header a {
+		color: inherit;
+		font-size: 0.9rem;
+		text-transform: none;
 	}
 
 	.logo {
