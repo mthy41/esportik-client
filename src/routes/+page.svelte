@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import SiteHeader from '#lib/SiteHeader.svelte';
-	import type { Modality } from '#lib/server/modalities.js';
+	import type { Modality, ModalityForm } from '#lib/server/modalities.js';
 	import type { PageProps } from './$types';
 
 	const filters = [
@@ -22,11 +22,14 @@
 	let search = $state('');
 	let filter = $state<(typeof filters)[number]['value']>('all');
 	let submitting = $state<string>();
-	let createDialog = $state<HTMLDialogElement>();
-	let creating = $state(false);
-	let creation = $derived(form?.creation);
+	let modalityDialog = $state<HTMLDialogElement>();
+	let saving = $state(false);
+	let modalityForm = $state<ModalityForm>();
 	$effect(() => {
-		if (creation && createDialog && !createDialog.open) createDialog.showModal();
+		if (form?.modalityForm && data.isAdmin) modalityForm = form.modalityForm;
+	});
+	$effect(() => {
+		if (modalityForm && modalityDialog && !modalityDialog.open) modalityDialog.showModal();
 	});
 	let registeredModalities = $derived(new Set(data.registeredModalityIds ?? []));
 	let modalities = $derived.by(() => {
@@ -46,6 +49,21 @@
 
 	function normalize(value: string) {
 		return value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '');
+	}
+
+	function editModality(modality: Modality) {
+		modalityForm = {
+			mode: 'edit',
+			id: modality.id,
+			values: {
+				name: modality.name,
+				numSpots: String(modality.numSpots),
+				registrationValue: String(modality.registrationValue),
+				registrationStartDate: modality.registrationStartDate.slice(0, 16),
+				registrationEndDate: modality.registrationEndDate.slice(0, 16),
+				description: ''
+			}
+		};
 	}
 
 	function enrollmentStatus(modality: Modality, loadedAt: number): keyof typeof statusLabels {
@@ -68,70 +86,83 @@
 	<div class="intro">
 		<p>Confira as vagas e o período de inscrição de cada modalidade.</p>
 		{#if data.isAdmin}
-			<button type="button" onclick={() => createDialog?.showModal()}>+ Nova modalidade</button>
+			<button type="button" onclick={() => (modalityForm = { mode: 'create' })}>+ Nova modalidade</button>
 		{/if}
 	</div>
 
 	{#if data.isAdmin}
-		<dialog bind:this={createDialog} aria-labelledby="create-title" oncancel={(event) => {
-			if (creating) event.preventDefault();
+		<dialog bind:this={modalityDialog} aria-labelledby="modality-title" onclose={() => (modalityForm = undefined)} oncancel={(event) => {
+			if (saving) event.preventDefault();
 		}}>
-			<h2 id="create-title">Nova modalidade</h2>
+		{#if modalityForm}
+			{@const editing = modalityForm.mode === 'edit'}
+			<h2 id="modality-title">{editing ? 'Editar modalidade' : 'Nova modalidade'}</h2>
 			<p>Preencha os campos obrigatórios marcados com *.</p>
-			{#if creation?.message}<p role="alert">{creation.message}</p>{/if}
-			<form class="create-form" method="POST" action="?/create" use:enhance={({ cancel, formElement }) => {
-				if (creating) {
+			{#if editing}<p>Para salvar, as datas de inscrição devem estar no presente ou no futuro.</p>{/if}
+			{#if modalityForm.message}<p role="alert">{modalityForm.message}</p>{/if}
+			<form class="modality-form" method="POST" action={editing ? '?/edit' : '?/create'} use:enhance={({ cancel }) => {
+				if (saving) {
 					cancel();
 					return;
 				}
-				creating = true;
+				saving = true;
 				return async ({ result, update }) => {
 					try {
 						if (result.type === 'redirect') {
-							createDialog?.close();
-							formElement.reset();
+							modalityDialog?.close();
 							search = '';
 							filter = 'all';
 						}
 						await update();
 					} finally {
-						creating = false;
+						saving = false;
 					}
 				};
 			}}>
+				{#if editing}<input type="hidden" name="modalityId" value={modalityForm.id} />{/if}
 				<label>Nome *
-					<input name="name" required minlength="5" maxlength="50" placeholder="Ex.: Futsal masculino" value={creation?.values?.name ?? ''} />
+					<input name="name" required minlength="5" maxlength="50" placeholder="Ex.: Futsal masculino" value={modalityForm.values?.name ?? ''} />
 				</label>
 				<div class="form-row">
 					<label>Quantidade de vagas *
-						<input name="numSpots" type="number" required min="1" max="2147483647" step="1" value={creation?.values?.numSpots ?? ''} />
+						<input name="numSpots" type="number" required min="1" max="2147483647" step="1" value={modalityForm.values?.numSpots ?? ''} />
 					</label>
 					<label>Taxa de inscrição (R$) *
-						<input name="registrationValue" type="number" required min="0" step="any" value={creation?.values?.registrationValue ?? ''} />
+						<input name="registrationValue" type="number" required min="0" step="any" value={modalityForm.values?.registrationValue ?? ''} />
 					</label>
 				</div>
 				<div class="form-row">
 					<label>Início das inscrições *
-						<input name="registrationStartDate" type="datetime-local" required value={creation?.values?.registrationStartDate ?? ''} />
+						<input name="registrationStartDate" type="datetime-local" required value={modalityForm.values?.registrationStartDate ?? ''} />
 					</label>
 					<label>Fim das inscrições *
-						<input name="registrationEndDate" type="datetime-local" required value={creation?.values?.registrationEndDate ?? ''} />
+						<input name="registrationEndDate" type="datetime-local" required value={modalityForm.values?.registrationEndDate ?? ''} />
 					</label>
 				</div>
 				<label>Descrição
-					<textarea name="description" rows="3" maxlength="255" value={creation?.values?.description ?? ''}></textarea>
+					<textarea name="description" rows="3" maxlength="255" value={modalityForm.values?.description ?? ''} aria-describedby={editing ? 'description-note' : undefined}></textarea>
 				</label>
+				{#if editing}
+					<p id="description-note">A descrição atual não está disponível. Digite a descrição que deseja manter ou deixe em branco para removê-la.</p>
+					<label class="confirm-description">
+						<input type="checkbox" name="confirmDescription" value="yes" required />
+						Confirmo que este campo substituirá a descrição atual. *
+					</label>
+				{/if}
 				<div class="dialog-actions">
-					<button type="button" class="cancel" disabled={creating} onclick={() => createDialog?.close()}>Cancelar</button>
-					<button disabled={creating}>{creating ? 'Criando…' : 'Criar modalidade'}</button>
+					<button type="button" class="cancel" disabled={saving} onclick={() => modalityDialog?.close()}>Cancelar</button>
+					<button disabled={saving}>{saving ? 'Salvando…' : editing ? 'Salvar alterações' : 'Criar modalidade'}</button>
 				</div>
 			</form>
+		{/if}
 		</dialog>
-	{:else if creation?.message}
-		<p role="alert">{creation.message}</p>
+	{:else if form?.modalityForm?.message}
+		<p role="alert">{form.modalityForm.message}</p>
 	{/if}
-	{#if data.isAdmin && data.modalityCreated}
+	{#if data.isAdmin && data.modalityResult === 'criada'}
 		<p role="status">Modalidade criada com sucesso.</p>
+	{:else if data.isAdmin && data.modalityResult === 'atualizada'}
+		<p role="status">Modalidade atualizada com sucesso.</p>
 	{/if}
 
 	{#if data.loginFailed}
@@ -184,7 +215,7 @@
 							</div>
 							{#if data.isAdmin}
 								<div class="admin-actions">
-									<button type="button" disabled aria-label={'Editar ' + modality.name}>Editar</button>
+									<button type="button" aria-label={'Editar ' + modality.name} onclick={() => editModality(modality)}>Editar</button>
 									<button type="button" disabled aria-label={'Excluir ' + modality.name}>Excluir</button>
 								</div>
 							{:else if data.name && data.registeredModalityIds !== null}
@@ -243,9 +274,9 @@
 	}
 	dialog::backdrop { background: #10224766; }
 	dialog h2 { font-size: 1.5rem; text-transform: uppercase; }
-	.create-form { display: grid; gap: 12px; }
-	.create-form label { margin: 0; }
-	.create-form input, .create-form textarea {
+	.modality-form { display: grid; gap: 12px; }
+	.modality-form label, .modality-form p { margin: 0; }
+	.modality-form input:not([type='checkbox']), .modality-form textarea {
 		box-sizing: border-box;
 		display: block;
 		width: 100%;
@@ -255,6 +286,7 @@
 		border-radius: 6px;
 		font: inherit;
 	}
+	.confirm-description { display: flex; align-items: center; gap: 8px; }
 	.form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 	.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 	.cancel { background: transparent; color: #102247; }

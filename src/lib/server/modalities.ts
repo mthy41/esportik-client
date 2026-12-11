@@ -10,19 +10,36 @@ export type Modality = {
 	registrationEndDate: string;
 };
 
-type NewModality = Pick<Modality, 'name' | 'numSpots' | 'registrationValue' | 'registrationStartDate' | 'registrationEndDate'> & {
+type ModalityInput = Pick<Modality, 'name' | 'numSpots' | 'registrationValue' | 'registrationStartDate' | 'registrationEndDate'> & {
 	description?: string;
 };
 
-export async function createModality(
+export type ModalityForm = {
+	mode: 'create' | 'edit';
+	id?: string;
+	values?: Record<keyof ModalityInput, string>;
+	message?: string;
+};
+
+export function createModality(fetch: typeof globalThis.fetch, accessToken: string, modality: ModalityInput) {
+	return writeModality(fetch, accessToken, '/modalities', 'POST', modality);
+}
+
+export function updateModality(fetch: typeof globalThis.fetch, accessToken: string, id: string, modality: ModalityInput) {
+	return writeModality(fetch, accessToken, `/modalities/${encodeURIComponent(id)}`, 'PUT', modality);
+}
+
+async function writeModality(
 	fetch: typeof globalThis.fetch,
 	accessToken: string,
-	modality: NewModality
+	path: string,
+	method: 'POST' | 'PUT',
+	modality: ModalityInput
 ) {
 	if (!API_BASE_URL) throw new Error('API_BASE_URL is missing');
 
-	const response = await fetch(new URL('/modalities', API_BASE_URL), {
-		method: 'POST',
+	const response = await fetch(new URL(path, API_BASE_URL), {
+		method,
 		headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
 		body: JSON.stringify(modality),
 		credentials: 'omit',

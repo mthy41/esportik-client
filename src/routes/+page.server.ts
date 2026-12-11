@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { createModality, getModalities } from '#lib/server/modalities.js';
+import { createModality, getModalities, updateModality, type ModalityForm } from '#lib/server/modalities.js';
 import { createRegistration, getMyRegistrations } from '#lib/server/registrations.js';
 import { readSession } from '#lib/server/session.js';
-import type { Actions, PageServerLoad } from './$types';
+import type { Action, Actions, PageServerLoad } from './$types';
 
 function validDateTime(value: string) {
 	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return false;
@@ -14,6 +14,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, url, setHeaders }) 
 	setHeaders({ 'cache-control': 'private, no-store' });
 	const session = readSession(cookies);
 	const loginFailed = url.searchParams.get('login') === 'erro';
+	const modalityResult = url.searchParams.get('modalidade');
 	const loadedAt = Date.now();
 	const [modalities, registrations] = await Promise.allSettled([
 		getModalities(fetch),
@@ -32,7 +33,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, url, setHeaders }) 
 	return {
 		name: session?.name,
 		isAdmin: session?.isAdmin ?? false,
-		modalityCreated: url.searchParams.get('modalidade') === 'criada',
+		modalityResult,
 		loginFailed,
 		loadedAt,
 		modalities: modalities.status === 'fulfilled' ? modalities.value : [],
@@ -41,11 +42,11 @@ export const load: PageServerLoad = async ({ cookies, fetch, url, setHeaders }) 
 	};
 };
 
-export const actions: Actions = {
-	create: async ({ cookies, fetch, request }) => {
+function saveModality(mode: ModalityForm['mode']) {
+	return async ({ cookies, fetch, request }: Parameters<Action>[0]) => {
 		const session = readSession(cookies);
 		if (!session?.isAdmin) {
-			return fail(403, { creation: { values: undefined, message: 'Somente administradores podem criar modalidades.' } });
+			return fail(403, { modalityForm: { mode, message: 'Somente administradores podem gerenciar modalidades.' } satisfies ModalityForm });
 		}
 
 		const form = await request.formData();
@@ -53,6 +54,7 @@ export const actions: Actions = {
 			const value = form.get(name);
 			return typeof value === 'string' ? value.trim() : '';
 		}
+		const id = mode === 'edit' ? read('modalityId') : undefined;
 		const values = {
 			name: read('name'),
 			description: read('description'),
@@ -63,9 +65,14 @@ export const actions: Actions = {
 		};
 		const numSpots = Number(values.numSpots);
 		const registrationValue = Number(values.registrationValue);
-		function invalid(message: string) {
-			return fail(400, { creation: { values, message } });
+		function rejected(status: number, message: string) {
+			return fail(status, { modalityForm: { mode, id, values, message } });
 		}
+		const invalid = (message: string) => rejected(400, message);
+		if (mode === 'edit' && (!id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
+			return invalid('Modalidade inválida. Feche o formulário e selecione a modalidade novamente.');
+		}
+		if (id && read('confirmDescription') !== 'yes') return invalid('Confirme a substituição da descrição.');
 		if (values.name.length < 5 || values.name.length > 50) {
 			return invalid('Informe um nome com 5 a 50 caracteres.');
 		}
@@ -78,32 +85,51 @@ export const actions: Actions = {
 		}
 		if (!validDateTime(values.registrationStartDate)) return invalid('Informe uma data e hora válidas para o início das inscrições.');
 		if (!validDateTime(values.registrationEndDate)) return invalid('Informe uma data e hora válidas para o fim das inscrições.');
-		if (values.registrationEndDate <= values.registrationStartDate) {
+		if (!id && values.registrationEndDate <= values.registrationStartDate) {
 			return invalid('O fim das inscrições precisa ser posterior ao início.');
 		}
 
-		const unconfirmed = 'Não foi possível confirmar a criação. Confira a lista de modalidades antes de tentar novamente.';
+		const unconfirmed = 'Não foi possível confirmar a operação. Confira a lista de modalidades antes de tentar novamente.';
+		const payload = { ...values, numSpots, registrationValue, description: values.description || undefined };
 		let result;
 		try {
-			result = await createModality(fetch, session.accessToken, {
-				...values, numSpots, registrationValue, description: values.description || undefined
-			});
+			if (id) {
+				const current = (await getModalities(fetch)).find((modality) => modality.id === id);
+				if (!current) return rejected(404, 'Modalidade não encontrada.');
+				if (numSpots < current.numSpots - current.availableNumSpots) {
+					return invalid('A quantidade de vagas não pode ser menor que o número de vagas ocupadas.');
+				}
+				if (current.registrationStartDate.slice(0, 16) === values.registrationStartDate) {
+					payload.registrationStartDate = current.registrationStartDate;
+				}
+				if (current.registrationEndDate.slice(0, 16) === values.registrationEndDate) {
+					payload.registrationEndDate = current.registrationEndDate;
+				}
+				if (payload.registrationEndDate <= payload.registrationStartDate) {
+					return invalid('O fim das inscrições precisa ser posterior ao início.');
+				}
+				result = await updateModality(fetch, session.accessToken, id, payload);
+			} else {
+				result = await createModality(fetch, session.accessToken, payload);
+			}
 		} catch (error) {
-			console.error('Não foi possível obter uma resposta para a criação da modalidade.', error);
-			return fail(502, { creation: { values, message: unconfirmed } });
+			console.error('Não foi possível obter uma resposta ao salvar a modalidade.', error);
+			return rejected(502, unconfirmed);
 		}
-		if (result.ok) redirect(303, '/?modalidade=criada');
+		if (result.ok) redirect(303, id ? '/?modalidade=atualizada' : '/?modalidade=criada');
 		if (result.status === 401 || result.status === 403) {
-			return fail(result.status, { creation: { values, message: 'Entre novamente com uma conta de administrador.' } });
+			return rejected(result.status, 'Entre novamente com uma conta de administrador.');
 		}
 		if (result.status >= 400 && result.status < 500) {
-			return fail(result.status, { creation: {
-				values,
-				message: result.message ?? `O serviço recusou a modalidade (HTTP ${result.status}). Confira os dados.`
-			} });
+			return rejected(result.status, result.message ?? `O serviço recusou a modalidade (HTTP ${result.status}). Confira os dados.`);
 		}
-		return fail(502, { creation: { values, message: unconfirmed } });
-	},
+		return rejected(502, unconfirmed);
+	};
+}
+
+export const actions: Actions = {
+	create: saveModality('create'),
+	edit: saveModality('edit'),
 	enroll: async ({ cookies, fetch, request }) => {
 		const session = readSession(cookies);
 		if (!session) return fail(401, { message: 'Entre para se inscrever.' });
