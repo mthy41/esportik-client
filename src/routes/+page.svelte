@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import SiteHeader from '#lib/SiteHeader.svelte';
+	import type { Modality } from '#lib/server/modalities.js';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	let search = $state('');
+	let submitting = $state<string>();
+	let registeredModalities = $derived(new Set(data.registeredModalityIds ?? []));
 	let modalities = $derived(
 		data.modalities.filter(({ name }) => normalize(name).includes(normalize(search.trim())))
 	);
@@ -16,6 +20,12 @@
 
 	function normalize(value: string) {
 		return value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '');
+	}
+
+	function enrollmentUnavailable(modality: Modality) {
+		if (data.loadedAt < Date.parse(modality.registrationStartDate)) return 'Inscrições em breve';
+		if (data.loadedAt > Date.parse(modality.registrationEndDate)) return 'Inscrições encerradas';
+		if (modality.availableNumSpots <= 0) return 'Vagas esgotadas';
 	}
 </script>
 
@@ -33,12 +43,18 @@
 	{#if data.loginFailed}
 		<p role="alert">Não foi possível entrar. Tente novamente.</p>
 	{/if}
+	{#if form?.message}
+		<p role="alert">{form.message}</p>
+	{/if}
 
 	{#if data.unavailable}
 		<p>Não foi possível carregar as modalidades. Atualize a página para tentar novamente.</p>
 	{:else if data.modalities.length === 0}
 		<p>Nenhuma modalidade cadastrada.</p>
 	{:else}
+		{#if data.name && data.registeredModalityIds === null}
+			<p role="alert">Não foi possível verificar suas inscrições. Atualize a página para tentar novamente.</p>
+		{/if}
 		<label for="search">Buscar por nome</label>
 		<input id="search" type="search" bind:value={search} placeholder="Ex.: Vôlei" />
 
@@ -48,6 +64,7 @@
 			{:else}
 				<ul>
 					{#each modalities as modality (modality.id)}
+						{@const unavailable = enrollmentUnavailable(modality)}
 						<li>
 							<h2>{modality.name}</h2>
 							<p><strong>{modality.availableNumSpots}</strong> de {modality.numSpots} vagas disponíveis</p>
@@ -56,6 +73,33 @@
 									{date.format(new Date(modality.registrationEndDate))}</span>
 								<strong>{currency.format(modality.registrationValue)}</strong>
 							</div>
+							{#if data.name && data.registeredModalityIds !== null}
+								{#if registeredModalities.has(modality.id)}
+									<a class="enrollment-status" href="/minhas-inscricoes">Já inscrito</a>
+								{:else if unavailable}
+									<p class="enrollment-status">{unavailable}</p>
+								{:else}
+									<form method="POST" action="?/enroll" use:enhance={({ cancel }) => {
+										if (submitting) {
+											cancel();
+											return;
+										}
+										submitting = modality.id;
+										return async ({ update }) => {
+											try {
+												await update();
+											} finally {
+												submitting = undefined;
+											}
+										};
+									}}>
+										<input type="hidden" name="modalityId" value={modality.id} />
+										<button disabled={submitting !== undefined}>
+											{submitting === modality.id ? 'Enviando…' : 'Inscrever-se'}
+										</button>
+									</form>
+								{/if}
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -76,7 +120,7 @@
 	.intro { margin: 0 0 24px; color: #4d596f; }
 
 	label { display: block; margin-bottom: 6px; font-size: 0.9rem; }
-	input {
+	input[type='search'] {
 		box-sizing: border-box;
 		width: min(100%, 300px);
 		padding: 9px 12px;
@@ -110,4 +154,17 @@
 		border-top: 1px solid #dedbd3;
 		font-size: 0.85rem;
 	}
+
+	form, .enrollment-status { margin: 12px 0 0; }
+	.enrollment-status { display: block; color: #4d596f; font-size: 0.9rem; }
+	button {
+		padding: 7px 12px;
+		border: 0;
+		border-radius: 6px;
+		background: #102247;
+		color: white;
+		font: inherit;
+		cursor: pointer;
+	}
+	button:disabled { opacity: 0.65; cursor: default; }
 </style>
