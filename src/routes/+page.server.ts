@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { createModality, getModalities, updateModality, type ModalityForm } from '#lib/server/modalities.js';
+import { createModality, deleteModality, getModalities, updateModality, type ModalityForm } from '#lib/server/modalities.js';
 import { createRegistration, getMyRegistrations } from '#lib/server/registrations.js';
 import { readSession } from '#lib/server/session.js';
 import type { Action, Actions, PageServerLoad } from './$types';
@@ -133,6 +133,42 @@ function saveModality(mode: ModalityForm['mode']) {
 export const actions: Actions = {
 	create: saveModality('create'),
 	edit: saveModality('edit'),
+	delete: async ({ cookies, fetch, request }) => {
+		const session = readSession(cookies);
+		if (!session?.isAdmin) {
+			return fail(403, { deletion: { id: undefined, message: 'Somente administradores podem excluir modalidades.' } });
+		}
+		const id = (await request.formData()).get('modalityId');
+		function rejected(status: number, message: string) {
+			return fail(status, { deletion: { id: typeof id === 'string' ? id : undefined, message } });
+		}
+		if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+			return rejected(400, 'Modalidade inválida.');
+		}
+
+		const unconfirmed = 'Não foi possível confirmar a exclusão. Confira a lista antes de tentar novamente.';
+		let result;
+		try {
+			const modality = (await getModalities(fetch)).find((item) => item.id === id);
+			if (!modality) return rejected(404, 'Modalidade não encontrada.');
+			if (modality.availableNumSpots < modality.numSpots) {
+				return rejected(409, 'A modalidade possui inscrições e não pode ser excluída.');
+			}
+			result = await deleteModality(fetch, session.accessToken, id);
+		} catch (error) {
+			console.error('Não foi possível confirmar a exclusão da modalidade.', error);
+			return rejected(502, unconfirmed);
+		}
+		if (result.ok) redirect(303, '/?modalidade=excluida');
+		if (result.status === 401 || result.status === 403) {
+			return rejected(result.status, 'Entre novamente com uma conta de administrador.');
+		}
+		if (result.status >= 400 && result.status < 500) {
+			return rejected(result.status, result.message ?? `O serviço recusou a exclusão (HTTP ${result.status}).`);
+		}
+		console.error(`DELETE /modalities/{id} retornou HTTP ${result.status}.`);
+		return rejected(502, 'Não foi possível excluir a modalidade. Pode haver inscrições vinculadas. Confira a lista antes de tentar novamente.');
+	},
 	enroll: async ({ cookies, fetch, request }) => {
 		const session = readSession(cookies);
 		if (!session) return fail(401, { message: 'Entre para se inscrever.' });

@@ -29,19 +29,26 @@ export function updateModality(fetch: typeof globalThis.fetch, accessToken: stri
 	return writeModality(fetch, accessToken, `/modalities/${encodeURIComponent(id)}`, 'PUT', modality);
 }
 
+export function deleteModality(fetch: typeof globalThis.fetch, accessToken: string, id: string) {
+	return writeModality(fetch, accessToken, `/modalities/${encodeURIComponent(id)}`, 'DELETE');
+}
+
 async function writeModality(
 	fetch: typeof globalThis.fetch,
 	accessToken: string,
 	path: string,
-	method: 'POST' | 'PUT',
-	modality: ModalityInput
+	method: 'POST' | 'PUT' | 'DELETE',
+	modality?: ModalityInput
 ) {
 	if (!API_BASE_URL) throw new Error('API_BASE_URL is missing');
 
 	const response = await fetch(new URL(path, API_BASE_URL), {
 		method,
-		headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-		body: JSON.stringify(modality),
+		headers: {
+			Authorization: `Bearer ${accessToken}`,
+			...(modality && { 'Content-Type': 'application/json' })
+		},
+		body: modality ? JSON.stringify(modality) : undefined,
 		credentials: 'omit',
 		redirect: 'error',
 		signal: AbortSignal.timeout(5000)

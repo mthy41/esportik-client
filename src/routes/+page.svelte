@@ -25,6 +25,16 @@
 	let modalityDialog = $state<HTMLDialogElement>();
 	let saving = $state(false);
 	let modalityForm = $state<ModalityForm>();
+	let deleteDialog = $state<HTMLDialogElement>();
+	let deleteId = $state<string>();
+	let deleting = $state(false);
+	let deleteTarget = $derived(data.modalities.find(({ id }) => id === deleteId));
+	$effect(() => {
+		if (data.isAdmin && form?.deletion?.id) deleteId = form.deletion.id;
+	});
+	$effect(() => {
+		if (deleteTarget && deleteDialog && !deleteDialog.open) deleteDialog.showModal();
+	});
 	$effect(() => {
 		if (form?.modalityForm && data.isAdmin) modalityForm = form.modalityForm;
 	});
@@ -156,6 +166,42 @@
 			</form>
 		{/if}
 		</dialog>
+	<dialog bind:this={deleteDialog} aria-labelledby="delete-title" onclose={() => (deleteId = undefined)} oncancel={(event) => {
+		if (deleting) event.preventDefault();
+	}}>
+		{#if deleteTarget}
+			{@const hasRegistrations = deleteTarget.availableNumSpots < deleteTarget.numSpots}
+			<h2 id="delete-title">Excluir {deleteTarget.name}?</h2>
+			{#if form?.deletion?.id === deleteTarget.id}
+				<p role="alert">{form.deletion.message}</p>
+			{:else if hasRegistrations}
+				<p>Esta modalidade possui inscrições e não pode ser excluída.</p>
+			{:else}
+				<p>A exclusão é permanente.</p>
+			{/if}
+			<form method="POST" action="?/delete" use:enhance={({ cancel }) => {
+				if (deleting || hasRegistrations) {
+					cancel();
+					return;
+				}
+				deleting = true;
+				return async ({ result, update }) => {
+					try {
+						if (result.type === 'redirect') deleteDialog?.close();
+						await update();
+					} finally {
+						deleting = false;
+					}
+				};
+			}}>
+				<input type="hidden" name="modalityId" value={deleteTarget.id} />
+				<div class="dialog-actions">
+					<button type="button" class="cancel" disabled={deleting} onclick={() => deleteDialog?.close()}>Cancelar</button>
+					<button class="danger" disabled={deleting || hasRegistrations}>{deleting ? 'Excluindo…' : 'Excluir'}</button>
+				</div>
+			</form>
+		{/if}
+	</dialog>
 	{:else if form?.modalityForm?.message}
 		<p role="alert">{form.modalityForm.message}</p>
 	{/if}
@@ -163,6 +209,11 @@
 		<p role="status">Modalidade criada com sucesso.</p>
 	{:else if data.isAdmin && data.modalityResult === 'atualizada'}
 		<p role="status">Modalidade atualizada com sucesso.</p>
+	{:else if data.isAdmin && data.modalityResult === 'excluida'}
+		<p role="status">Modalidade excluída com sucesso.</p>
+	{/if}
+	{#if form?.deletion && (!data.isAdmin || !data.modalities.some(({ id }) => id === form?.deletion?.id))}
+		<p role="alert">{form.deletion.message}</p>
 	{/if}
 
 	{#if data.loginFailed}
@@ -222,7 +273,7 @@
 										title={status !== 'upcoming' ? 'A modalidade só pode ser editada antes do início das inscrições.' : undefined}
 										onclick={() => editModality(modality)}
 									>Editar</button>
-									<button type="button" disabled aria-label={'Excluir ' + modality.name}>Excluir</button>
+									<button type="button" aria-label={'Excluir ' + modality.name} onclick={() => (deleteId = modality.id)}>Excluir</button>
 								</div>
 							{:else if data.name && data.registeredModalityIds !== null}
 								{#if registeredModalities.has(modality.id)}
@@ -296,6 +347,7 @@
 	.form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 	.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 	.cancel { background: transparent; color: #102247; }
+	.danger { background: #b42318; }
 
 	.search-controls { display: flex; align-items: flex-end; gap: 8px 14px; flex-wrap: wrap; }
 	.search-field { width: min(100%, 300px); }
