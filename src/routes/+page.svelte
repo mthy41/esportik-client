@@ -215,7 +215,13 @@
 							</div>
 							{#if data.isAdmin}
 								<div class="admin-actions">
-									<button type="button" aria-label={'Editar ' + modality.name} onclick={() => editModality(modality)}>Editar</button>
+									<button
+										type="button"
+										disabled={status !== 'upcoming'}
+										aria-label={'Editar ' + modality.name}
+										title={status !== 'upcoming' ? 'A modalidade só pode ser editada antes do início das inscrições.' : undefined}
+										onclick={() => editModality(modality)}
+									>Editar</button>
 									<button type="button" disabled aria-label={'Excluir ' + modality.name}>Excluir</button>
 								</div>
 							{:else if data.name && data.registeredModalityIds !== null}

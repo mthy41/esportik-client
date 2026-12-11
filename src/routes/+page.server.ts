@@ -96,6 +96,9 @@ function saveModality(mode: ModalityForm['mode']) {
 			if (id) {
 				const current = (await getModalities(fetch)).find((modality) => modality.id === id);
 				if (!current) return rejected(404, 'Modalidade não encontrada.');
+				if (!(Date.parse(current.registrationStartDate) > Date.now())) {
+					return rejected(409, 'A modalidade só pode ser editada antes do início das inscrições.');
+				}
 				if (numSpots < current.numSpots - current.availableNumSpots) {
 					return invalid('A quantidade de vagas não pode ser menor que o número de vagas ocupadas.');
 				}
