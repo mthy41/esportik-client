@@ -66,7 +66,8 @@ export async function signInWithCode(
 		name: [user.name, user.preferred_username].find(
 			(value): value is string => typeof value === 'string' && value.trim().length > 0
 		) ?? 'Participante',
-		idToken: tokens.id_token as string,
+		idToken: tokens.id_token,
+		accessToken: tokens.access_token,
 		expiresAt: Date.now() + tokens.expires_in * 1000
 	};
 }

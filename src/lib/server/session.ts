@@ -1,6 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
 
-type Session = { name: string; idToken: string; expiresAt: number };
+type Session = { name: string; idToken: string; accessToken: string; expiresAt: number };
 
 const sessions = new Map<string, Session>();
 const cookie = 'esportik_session';

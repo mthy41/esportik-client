@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SiteHeader from '#lib/SiteHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,20 +23,7 @@
 	<title>Modalidades | Esportik</title>
 </svelte:head>
 
-<header>
-	<div class="container">
-		<span><span class="logo" aria-hidden="true">E</span> Esportik</span>
-		<nav aria-label="Conta">
-			{#if data.name}
-				<span>{data.name}</span>
-				<form method="POST" action="/sair"><button>Sair</button></form>
-			{:else}
-				<a href="/entrar" data-sveltekit-reload>Entrar</a>
-				<a href="/cadastro">Criar conta</a>
-			{/if}
-		</nav>
-	</div>
-</header>
+<SiteHeader name={data.name} page="modalidades" />
 
 <main class="container">
 	<p class="event">Semana Acadêmica de Educação Física</p>
@@ -77,62 +65,9 @@
 </main>
 
 <style>
-	:global(body) {
-		margin: 0;
-		background: #f7f5f0;
-		color: #102247;
-		font-family: system-ui, sans-serif;
-	}
-
 	.container {
 		width: min(1100px, calc(100% - 48px));
 		margin-inline: auto;
-	}
-
-	header {
-		border-bottom: 1px solid #dedbd3;
-		padding: 16px 0;
-		font-weight: 800;
-		text-transform: uppercase;
-	}
-
-	header .container {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	nav {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		text-transform: none;
-	}
-
-	nav button {
-		padding: 4px 10px;
-		border: 1px solid currentColor;
-		border-radius: 6px;
-		background: transparent;
-		color: inherit;
-		font: inherit;
-		cursor: pointer;
-	}
-
-	header a {
-		color: inherit;
-		font-size: 0.9rem;
-		text-transform: none;
-	}
-
-	.logo {
-		display: inline-grid;
-		place-items: center;
-		width: 30px;
-		height: 30px;
-		border-radius: 6px;
-		background: #102247;
-		color: white;
 	}
 
 	main { padding-block: 36px; }
