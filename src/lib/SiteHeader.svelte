@@ -1,7 +1,7 @@
 <script lang="ts">
 	let { name, page, isAdmin = false }: {
 		name: string | undefined;
-		page: 'modalidades' | 'minhas-inscricoes';
+		page: 'modalidades' | 'minhas-inscricoes' | 'validar-ingresso';
 		isAdmin?: boolean;
 	} = $props();
 </script>
@@ -12,7 +12,9 @@
 		<nav aria-label="Navegação principal">
 			{#if name}
 				<a href="/" aria-current={page === 'modalidades' ? 'page' : undefined}>Modalidades</a>
-				{#if !isAdmin}
+				{#if isAdmin}
+					<a href="/validar-ingresso" aria-current={page === 'validar-ingresso' ? 'page' : undefined}>Validar ingresso</a>
+				{:else}
 					<a href="/minhas-inscricoes" aria-current={page === 'minhas-inscricoes' ? 'page' : undefined}>Minhas inscrições</a>
 				{/if}
 				<span>{name}</span>

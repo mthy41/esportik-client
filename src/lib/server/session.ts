@@ -1,6 +1,14 @@
 import type { Cookies } from '@sveltejs/kit';
+import type { TicketEntry } from './tickets.js';
 
-type Session = { name: string; idToken: string; accessToken: string; isAdmin: boolean; expiresAt: number };
+type Session = {
+	name: string;
+	idToken: string;
+	accessToken: string;
+	isAdmin: boolean;
+	expiresAt: number;
+	ticketEntries?: TicketEntry[];
+};
 
 const sessions = new Map<string, Session>();
 const cookie = 'esportik_session';
