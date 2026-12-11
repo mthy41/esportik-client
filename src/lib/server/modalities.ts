@@ -10,6 +10,35 @@ export type Modality = {
 	registrationEndDate: string;
 };
 
+type NewModality = Pick<Modality, 'name' | 'numSpots' | 'registrationValue' | 'registrationStartDate' | 'registrationEndDate'> & {
+	description?: string;
+};
+
+export async function createModality(
+	fetch: typeof globalThis.fetch,
+	accessToken: string,
+	modality: NewModality
+) {
+	if (!API_BASE_URL) throw new Error('API_BASE_URL is missing');
+
+	const response = await fetch(new URL('/modalities', API_BASE_URL), {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify(modality),
+		credentials: 'omit',
+		redirect: 'error',
+		signal: AbortSignal.timeout(5000)
+	});
+	let message: string | undefined;
+	if (response.status >= 400 && response.status < 500) {
+		const body = await response.json().catch(() => null);
+		message = [body?.detail, body?.message].find(
+			(value): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 300
+		);
+	}
+	return { ok: response.ok, status: response.status, message };
+}
+
 export async function getModalities(fetch: typeof globalThis.fetch): Promise<Modality[]> {
 	if (!API_BASE_URL) throw new Error('API_BASE_URL is missing');
 

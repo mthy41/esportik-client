@@ -8,6 +8,18 @@ function callbackUrl(origin: string) {
 	return new URL('/entrar/callback', origin).href;
 }
 
+function hasAdminRole(accessToken: string) {
+	try {
+		// Inspect the token received directly from Keycloak's token endpoint.
+		const payload = accessToken.split('.')[1];
+		const claims = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')));
+		const roles = claims?.realm_access?.roles;
+		return Array.isArray(roles) && roles.includes('ADMIN');
+	} catch {
+		return false;
+	}
+}
+
 export function authorizationUrl(origin: string, state: string, challenge: string) {
 	const url = endpoint('auth');
 	url.search = new URLSearchParams({
@@ -68,6 +80,7 @@ export async function signInWithCode(
 		) ?? 'Participante',
 		idToken: tokens.id_token,
 		accessToken: tokens.access_token,
+		isAdmin: hasAdminRole(tokens.access_token),
 		expiresAt: Date.now() + tokens.expires_in * 1000
 	};
 }
