@@ -25,7 +25,15 @@
 <header>
 	<div class="container">
 		<span><span class="logo" aria-hidden="true">E</span> Esportik</span>
-		<a href="/cadastro">Criar conta</a>
+		<nav aria-label="Conta">
+			{#if data.name}
+				<span>{data.name}</span>
+				<form method="POST" action="/sair"><button>Sair</button></form>
+			{:else}
+				<a href="/entrar" data-sveltekit-reload>Entrar</a>
+				<a href="/cadastro">Criar conta</a>
+			{/if}
+		</nav>
 	</div>
 </header>
 
@@ -33,6 +41,10 @@
 	<p class="event">Semana Acadêmica de Educação Física</p>
 	<h1>Modalidades</h1>
 	<p class="intro">Confira as vagas e o período de inscrição de cada modalidade.</p>
+
+	{#if data.loginFailed}
+		<p role="alert">Não foi possível entrar. Tente novamente.</p>
+	{/if}
 
 	{#if data.unavailable}
 		<p>Não foi possível carregar as modalidades. Atualize a página para tentar novamente.</p>
@@ -88,6 +100,23 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+	}
+
+	nav {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		text-transform: none;
+	}
+
+	nav button {
+		padding: 4px 10px;
+		border: 1px solid currentColor;
+		border-radius: 6px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
 	}
 
 	header a {

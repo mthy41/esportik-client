@@ -21,9 +21,13 @@
 
 	<section aria-labelledby="signup-title">
 		<h1 id="signup-title">Criar conta</h1>
-		{#if form?.success}
-			<p role="status">Sua conta foi criada com sucesso.</p>
-			<a href="/">Ver modalidades</a>
+		{#if form?.success || form?.createdWithoutId}
+			<p role="status">
+				{form.success
+					? 'Sua conta foi criada com sucesso.'
+					: 'O serviço informou que o cadastro foi criado. Tente entrar com seu e-mail e senha.'}
+			</p>
+			<a href="/entrar" data-sveltekit-reload>Entrar</a>
 		{:else}
 			<p>Preencha seus dados de aluno da Faculdade.</p>
 
@@ -78,7 +82,7 @@
 				<button disabled={submitting}>{submitting ? 'Criando conta…' : 'Criar conta'}</button>
 			</form>
 
-			<a href="/">Voltar para modalidades</a>
+			<p>Já tem conta? <a href="/entrar" data-sveltekit-reload>Entrar</a></p>
 		{/if}
 	</section>
 </main>

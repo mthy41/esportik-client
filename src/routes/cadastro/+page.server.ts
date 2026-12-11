@@ -34,10 +34,17 @@ export const actions: Actions = {
 		}
 
 		try {
-			const response = await registerAccount(fetch, { ...values, password });
-			if (response.ok) return { success: true };
+			const { status, confirmed } = await registerAccount(fetch, { ...values, password });
+			if (confirmed) return { success: true };
+			if (status === 201) return { createdWithoutId: true };
 
-			const { status } = response;
+			if (status >= 200 && status < 300) {
+				console.error(`POST /auth/register retornou HTTP ${status} sem o ID de cadastro esperado.`);
+				return fail(502, {
+					values,
+					message: 'O servidor não confirmou o cadastro. Confira se a conta foi criada antes de tentar novamente.'
+				});
+			}
 			if (status === 409) {
 				return fail(409, {
 					values,

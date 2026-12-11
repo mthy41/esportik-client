@@ -14,10 +14,16 @@ export async function registerAccount(fetch: typeof globalThis.fetch, signup: Si
 
 	const response = await fetch(new URL('/auth/register', API_BASE_URL), {
 		method: 'POST',
+		redirect: 'manual',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(signup),
 		signal: AbortSignal.timeout(5000)
 	});
 
-	return response;
+	if (!response.ok) return { status: response.status, confirmed: false };
+
+	const body = (await response.text()).trim();
+	const id = body.startsWith('"') && body.endsWith('"') ? body.slice(1, -1) : body;
+	const confirmed = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+	return { status: response.status, confirmed };
 }
