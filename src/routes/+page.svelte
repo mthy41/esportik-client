@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import SiteHeader from '#lib/SiteHeader.svelte';
+	import { modalityDeletionBlockReason } from '#lib/modality-availability.js';
 	import type { Modality, ModalityForm } from '#lib/server/modalities.js';
 	import type { PageProps } from './$types';
 
@@ -170,17 +171,17 @@
 		if (deleting) event.preventDefault();
 	}}>
 		{#if deleteTarget}
-			{@const hasRegistrations = deleteTarget.availableNumSpots < deleteTarget.numSpots}
+			{@const blocked = modalityDeletionBlockReason(deleteTarget, data.loadedAt)}
 			<h2 id="delete-title">Excluir {deleteTarget.name}?</h2>
 			{#if form?.deletion?.id === deleteTarget.id}
 				<p role="alert">{form.deletion.message}</p>
-			{:else if hasRegistrations}
-				<p>Esta modalidade possui inscrições e não pode ser excluída.</p>
+			{:else if blocked}
+				<p>{blocked}</p>
 			{:else}
 				<p>A exclusão é permanente.</p>
 			{/if}
 			<form method="POST" action="?/delete" use:enhance={({ cancel }) => {
-				if (deleting || hasRegistrations) {
+				if (deleting || blocked) {
 					cancel();
 					return;
 				}
@@ -197,7 +198,7 @@
 				<input type="hidden" name="modalityId" value={deleteTarget.id} />
 				<div class="dialog-actions">
 					<button type="button" class="cancel" disabled={deleting} onclick={() => deleteDialog?.close()}>Cancelar</button>
-					<button class="danger" disabled={deleting || hasRegistrations}>{deleting ? 'Excluindo…' : 'Excluir'}</button>
+					<button class="danger" disabled={deleting || !!blocked}>{deleting ? 'Excluindo…' : 'Excluir'}</button>
 				</div>
 			</form>
 		{/if}
@@ -265,6 +266,7 @@
 								<strong>{currency.format(modality.registrationValue)}</strong>
 							</div>
 							{#if data.isAdmin}
+								{@const deletionBlocked = modalityDeletionBlockReason(modality, data.loadedAt)}
 								<div class="admin-actions">
 									<button
 										type="button"
@@ -273,7 +275,14 @@
 										title={status !== 'upcoming' ? 'A modalidade só pode ser editada antes do início das inscrições.' : undefined}
 										onclick={() => editModality(modality)}
 									>Editar</button>
-									<button type="button" aria-label={'Excluir ' + modality.name} onclick={() => (deleteId = modality.id)}>Excluir</button>
+									<button
+										type="button"
+										class="danger"
+										disabled={!!deletionBlocked}
+										aria-label={'Excluir ' + modality.name}
+										title={deletionBlocked}
+										onclick={() => (deleteId = modality.id)}
+									>Excluir</button>
 								</div>
 							{:else if data.name && data.registeredModalityIds !== null}
 								{#if registeredModalities.has(modality.id)}
@@ -407,7 +416,11 @@
 	form, .enrollment-status { margin: 12px 0 0; }
 	.enrollment-status { display: block; color: #4d596f; font-size: 0.9rem; }
 	.admin-actions { display: flex; gap: 8px; margin-top: 12px; }
-	.admin-actions button { border: 1px solid #dedbd3; background: #f7f5f0; color: #102247; }
+	.admin-actions button:disabled {
+		background: #e7e5e1;
+		color: #5f6570;
+		opacity: 1;
+	}
 	.admin-actions button:first-child { flex: 1; }
 	button {
 		padding: 7px 12px;

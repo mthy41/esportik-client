@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { modalityDeletionBlockReason } from '#lib/modality-availability.js';
 import { createModality, deleteModality, getModalities, updateModality, type ModalityForm } from '#lib/server/modalities.js';
 import { createRegistration, getMyRegistrations } from '#lib/server/registrations.js';
 import { readSession } from '#lib/server/session.js';
@@ -151,9 +152,8 @@ export const actions: Actions = {
 		try {
 			const modality = (await getModalities(fetch)).find((item) => item.id === id);
 			if (!modality) return rejected(404, 'Modalidade não encontrada.');
-			if (modality.availableNumSpots < modality.numSpots) {
-				return rejected(409, 'A modalidade possui inscrições e não pode ser excluída.');
-			}
+			const blocked = modalityDeletionBlockReason(modality, Date.now());
+			if (blocked) return rejected(409, blocked);
 			result = await deleteModality(fetch, session.accessToken, id);
 		} catch (error) {
 			console.error('Não foi possível confirmar a exclusão da modalidade.', error);
