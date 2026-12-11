@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ cookies, fetch, url, setHeaders }) 
 	const loadedAt = Date.now();
 	const [modalities, registrations] = await Promise.allSettled([
 		getModalities(fetch),
-		session ? getMyRegistrations(fetch, session.accessToken) : []
+		session && !session.isAdmin ? getMyRegistrations(fetch, session.accessToken) : []
 	]);
 	if (modalities.status === 'rejected') {
 		console.error('Não foi possível carregar as modalidades.', modalities.reason);

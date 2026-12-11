@@ -1,6 +1,9 @@
 <script lang="ts">
-	let { name, page }: { name: string | undefined; page: 'modalidades' | 'minhas-inscricoes' } =
-		$props();
+	let { name, page, isAdmin = false }: {
+		name: string | undefined;
+		page: 'modalidades' | 'minhas-inscricoes';
+		isAdmin?: boolean;
+	} = $props();
 </script>
 
 <header>
@@ -9,7 +12,9 @@
 		<nav aria-label="Navegação principal">
 			{#if name}
 				<a href="/" aria-current={page === 'modalidades' ? 'page' : undefined}>Modalidades</a>
-				<a href="/minhas-inscricoes" aria-current={page === 'minhas-inscricoes' ? 'page' : undefined}>Minhas inscrições</a>
+				{#if !isAdmin}
+					<a href="/minhas-inscricoes" aria-current={page === 'minhas-inscricoes' ? 'page' : undefined}>Minhas inscrições</a>
+				{/if}
 				<span>{name}</span>
 				<form method="POST" action="/sair"><button>Sair</button></form>
 			{:else}

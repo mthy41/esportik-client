@@ -11,7 +11,8 @@
 		{ value: 'full', label: 'Esgotadas' },
 		{ value: 'closed', label: 'Encerradas' }
 	] as const;
-	const unavailableLabels = {
+	const statusLabels = {
+		open: 'Inscrições abertas',
 		upcoming: 'Inscrições em breve',
 		full: 'Vagas esgotadas',
 		closed: 'Inscrições encerradas'
@@ -47,7 +48,7 @@
 		return value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '');
 	}
 
-	function enrollmentStatus(modality: Modality, loadedAt: number): keyof typeof unavailableLabels | 'open' {
+	function enrollmentStatus(modality: Modality, loadedAt: number): keyof typeof statusLabels {
 		if (loadedAt < Date.parse(modality.registrationStartDate)) return 'upcoming';
 		if (loadedAt > Date.parse(modality.registrationEndDate)) return 'closed';
 		if (modality.availableNumSpots <= 0) return 'full';
@@ -59,7 +60,7 @@
 	<title>Modalidades | Esportik</title>
 </svelte:head>
 
-<SiteHeader name={data.name} page="modalidades" />
+<SiteHeader name={data.name} isAdmin={data.isAdmin} page="modalidades" />
 
 <main class="container">
 	<p class="event">Semana Acadêmica de Educação Física</p>
@@ -169,18 +170,28 @@
 				<ul>
 					{#each modalities as { modality, status } (modality.id)}
 						<li>
-							<h2>{modality.name}</h2>
+							<div class="card-heading">
+								<h2>{modality.name}</h2>
+								{#if data.isAdmin}
+									<span class="status-badge" class:open={status === 'open'}>{statusLabels[status]}</span>
+								{/if}
+							</div>
 							<p><strong>{modality.availableNumSpots}</strong> de {modality.numSpots} vagas disponíveis</p>
 							<div class="details">
 								<span>Inscrições: {date.format(new Date(modality.registrationStartDate))} a
 									{date.format(new Date(modality.registrationEndDate))}</span>
 								<strong>{currency.format(modality.registrationValue)}</strong>
 							</div>
-							{#if data.name && data.registeredModalityIds !== null}
+							{#if data.isAdmin}
+								<div class="admin-actions">
+									<button type="button" disabled aria-label={'Editar ' + modality.name}>Editar</button>
+									<button type="button" disabled aria-label={'Excluir ' + modality.name}>Excluir</button>
+								</div>
+							{:else if data.name && data.registeredModalityIds !== null}
 								{#if registeredModalities.has(modality.id)}
 									<a class="enrollment-status" href="/minhas-inscricoes">Já inscrito</a>
 								{:else if status !== 'open'}
-									<p class="enrollment-status">{unavailableLabels[status]}</p>
+									<p class="enrollment-status">{statusLabels[status]}</p>
 								{:else}
 									<form method="POST" action="?/enroll" use:enhance={({ cancel }) => {
 										if (submitting) {
@@ -284,6 +295,15 @@
 	}
 
 	h2 { margin: 0; font-size: 1.15rem; }
+	.card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+	.status-badge {
+		padding: 4px 8px;
+		border-radius: 6px;
+		background: #ede8df;
+		color: #4d596f;
+		font-size: 0.8rem;
+	}
+	.status-badge.open { background: #d9eadf; color: #175c37; }
 	.details {
 		display: flex;
 		flex-wrap: wrap;
@@ -296,6 +316,9 @@
 
 	form, .enrollment-status { margin: 12px 0 0; }
 	.enrollment-status { display: block; color: #4d596f; font-size: 0.9rem; }
+	.admin-actions { display: flex; gap: 8px; margin-top: 12px; }
+	.admin-actions button { border: 1px solid #dedbd3; background: #f7f5f0; color: #102247; }
+	.admin-actions button:first-child { flex: 1; }
 	button {
 		padding: 7px 12px;
 		border: 0;

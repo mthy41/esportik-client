@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import { getMyRegistrations } from '#lib/server/registrations.js';
 import { readSession } from '#lib/server/session.js';
 import { getMyTickets } from '#lib/server/tickets.js';
@@ -6,6 +7,7 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ cookies, fetch, setHeaders }) => {
 	setHeaders({ 'cache-control': 'private, no-store' });
 	const session = readSession(cookies);
+	if (session?.isAdmin) redirect(303, '/');
 	if (!session) return { name: undefined, registrations: [], unavailable: false, tickets: [], ticketsUnavailable: false };
 
 	const [registrations, tickets] = await Promise.allSettled([
